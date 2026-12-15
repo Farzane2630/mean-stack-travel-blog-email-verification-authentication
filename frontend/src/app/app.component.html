@@ -1,9 +1,13 @@
-@if (!isAuthRoute) {
-  <app-header />
-}
+<div class="flex min-h-screen flex-col">
+  @if (!isAuthRoute()) {
+    <app-header />
+  }
 
-<router-outlet />
+  <div class="flex-1">
+    <router-outlet />
+  </div>
 
-@if (!isAuthRoute && !isDashboardPage) {
-  <app-footer />
-}
+  @if (!isAuthRoute()) {
+    <app-footer />
+  }
+</div>

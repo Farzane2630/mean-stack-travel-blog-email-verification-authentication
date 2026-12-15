@@ -1,46 +1,41 @@
-// Custom Theming for Angular Material
-// For more information: https://material.angular.io/guide/theming
-@use "@angular/material" as mat;
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-@import "../node_modules/@fortawesome/fontawesome-free/css/fontawesome.css";
-@import "../node_modules/@fortawesome/fontawesome-free/css/regular.css";
-@import "../node_modules/@fortawesome/fontawesome-free/css/solid.css";
-@import "../node_modules/@fortawesome/fontawesome-free/css/brands.css";
 
-html {
-  @include mat.theme(
-    (
-      color: (
-        theme-type: light,
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
-      ),
-      typography: Roboto,
-      density: 0,
-    )
-  );
-}
+@layer base {
+  html,
+  body {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    background-color: #faf8f5;
+    color: #1c1917;
+  }
 
-html,
-body {
-  width: 100% !important;
-  height: 100%;
-}
-body {
-  margin: 0;
-  font-family: Roboto, "Helvetica Neue", sans-serif;
-}
-.hover-text-blue,
-p > a {
-  &:hover {
-    color: #3b82f6;
-    cursor: pointer;
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #1e3a8a;
+    outline-offset: 2px;
   }
 }
 
-angular-editor-toolbar button i {
-  font-family: FontAwesome !important;
-  color: black !important;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

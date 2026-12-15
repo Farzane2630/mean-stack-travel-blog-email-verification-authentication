@@ -1,100 +1,59 @@
 import { Routes } from "@angular/router";
+import { authGuard, guestOnlyGuard } from "./core/guards/auth.guard";
 
 export const routes: Routes = [
   {
     path: "",
     loadComponent: () =>
-      import("./pages/home/home.component").then(
-        (mod) => mod.HomePageComponent
+      import("./features/explore/explore.component").then(
+        (m) => m.ExploreComponent
       ),
   },
   {
-    path: "auth/register",
+    path: "stories/:slug",
     loadComponent: () =>
-      import("./auth/register/register.component").then(
-        (mod) => mod.RegisterComponent
+      import("./features/story-detail/story-detail.component").then(
+        (m) => m.StoryDetailComponent
+      ),
+  },
+  {
+    path: "studio",
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import("./features/studio/studio.component").then(
+        (m) => m.StudioComponent
+      ),
+  },
+  {
+    path: "saved",
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import("./features/saved/saved.component").then((m) => m.SavedComponent),
+  },
+  {
+    path: "profile",
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import("./features/auth/profile.component").then(
+        (m) => m.ProfileComponent
       ),
   },
   {
     path: "auth/login",
+    canActivate: [guestOnlyGuard],
     loadComponent: () =>
-      import("./auth/login/login.component").then((mod) => mod.LoginComponent),
+      import("./features/auth/login.component").then((m) => m.LoginComponent),
   },
   {
-    path: "auth/verify-email",
+    path: "auth/register",
+    canActivate: [guestOnlyGuard],
     loadComponent: () =>
-      import("./auth/verify-email/verify-email.component").then(
-        (mod) => mod.VerifyEmailComponent
+      import("./features/auth/register.component").then(
+        (m) => m.RegisterComponent
       ),
   },
   {
-    path: "auth/logout",
-    loadComponent: () =>
-      import("./auth/logout/logout.component").then(
-        (mod) => mod.LogoutComponent
-      ),
-  },
-  {
-    path: "auth/forgot-password",
-    loadComponent: () =>
-      import("./auth/forgot-password/forgot-password.component").then(
-        (mod) => mod.ForgotPasswordComponent
-      ),
-  },
-  {
-    path: "auth/reset-password/:token",
-    loadComponent: () =>
-      import("./auth/reset-password/reset-password.component").then(
-        (mod) => mod.ResetPasswordComponent
-      ),
-  },
-  {
-    path: "articles",
-    loadComponent: () =>
-      import("./pages/articles/articles/articles.component").then(
-        (mod) => mod.ArticlesComponent
-      ),
-  },
-  {
-    path: "articles/:_id",
-    loadComponent: () =>
-      import("./pages/articles/article/article.component").then(
-        (mod) => mod.ArticleComponent
-      ),
-  },
-  {
-    path: "dashboard",
-    loadComponent: () =>
-      import("./pages/dashboard/dashboard.component").then(
-        (mod) => mod.DashboardPageComponent
-      ),
-    children: [
-      {
-        path: "",
-        redirectTo: "blogs",
-        pathMatch: "full",
-      },
-      {
-        path: "blogs",
-        loadComponent: () =>
-          import("./pages/dashboard/blogs/blogs.component").then(
-            (mod) => mod.BlogsComponent
-          ),
-      },
-      {
-        path: "me",
-        loadComponent: () =>
-          import("./pages/dashboard/profile/profile.component").then(
-            (mod) => mod.ProfilePageComponent
-          ),
-      },
-      {
-        path: "saves",
-        loadComponent: () =>
-          import("./pages/dashboard/saves/saves.component").then(
-            (mod) => mod.SavesComponent
-          ),
-      },
-    ],
+    path: "**",
+    redirectTo: "",
   },
 ];

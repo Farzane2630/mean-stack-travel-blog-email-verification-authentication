@@ -11,7 +11,7 @@
   "private": true,
   "dependencies": {
     "@angular/animations": "^19.0.0",
-    "@angular/cdk": "19.0.3",
+    "@angular/cdk": "^19.2.19",
     "@angular/common": "^19.0.0",
     "@angular/compiler": "^19.0.0",
     "@angular/core": "^19.0.0",
@@ -27,7 +27,7 @@
     "@fortawesome/fontawesome-free-regular": "^5.0.13",
     "@fortawesome/fontawesome-free-solid": "^5.0.13",
     "@fortawesome/free-solid-svg-icons": "^6.7.1",
-    "@kolkov/angular-editor": "^3.0.0-beta.2",
+    "@kolkov/angular-editor": "3.0.0-beta.2",
     "cropperjs": "^1.6.2",
     "font-awesome": "^4.7.0",
     "rxjs": "~7.8.0",
