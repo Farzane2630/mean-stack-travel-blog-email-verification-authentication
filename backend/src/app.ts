@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import cookieParser from "cookie-parser";
@@ -11,6 +12,7 @@ import { createPostController } from "./controllers/post.controller.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { createErrorHandler } from "./middleware/errorHandler.js";
 import { createRateLimiters } from "./middleware/rateLimiters.js";
+import { UPLOAD_DIR } from "./middleware/upload.js";
 import type { DataRepository } from "./repositories/types.js";
 import { createAuthRoutes } from "./routes/auth.routes.js";
 import { createCommentRoutes, createPostRoutes } from "./routes/post.routes.js";
@@ -38,32 +40,34 @@ export function createApp(options: {
   );
 
   app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin) {
-          callback(null, true);
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+      if (!origin) {
+        callback(null, { origin: true, credentials: true });
+        return;
+      }
+      if (config.corsOrigins.includes(origin)) {
+        callback(null, { origin: true, credentials: true });
+        return;
+      }
+      try {
+        const parsed = new URL(origin);
+        const reqHost = String(
+          req.headers["x-forwarded-host"] || req.headers.host || ""
+        );
+        if (
+          (reqHost && parsed.host === reqHost) ||
+          parsed.hostname === "localhost" ||
+          parsed.hostname === "127.0.0.1" ||
+          parsed.hostname.endsWith(".run.app")
+        ) {
+          callback(null, { origin: true, credentials: true });
           return;
         }
-        if (config.corsOrigins.includes(origin)) {
-          callback(null, true);
-          return;
-        }
-        try {
-          const parsed = new URL(origin);
-          if (
-            parsed.hostname === "localhost" ||
-            parsed.hostname === "127.0.0.1" ||
-            parsed.hostname.endsWith(".run.app")
-          ) {
-            callback(null, true);
-            return;
-          }
-        } catch {
-          // reject invalid origin
-        }
-        callback(Errors.forbidden("CORS origin not allowed"));
-      },
-      credentials: true,
+      } catch {
+        // reject invalid origin
+      }
+      callback(Errors.forbidden("CORS origin not allowed"));
     })
   );
 
@@ -72,9 +76,8 @@ export function createApp(options: {
   app.use(cookieParser());
 
   // Static uploaded/seeded images
-  const imagesDir = path.resolve(process.cwd(), "backend/images");
-  if (fs.existsSync(imagesDir)) {
-    app.use("/images", express.static(imagesDir));
+  if (fs.existsSync(UPLOAD_DIR)) {
+    app.use("/images", express.static(UPLOAD_DIR));
   }
 
   // Services, middleware, controllers
@@ -108,22 +111,72 @@ export function createApp(options: {
     next(Errors.notFound("API endpoint not found"));
   });
 
-  // Serve Angular SPA build when present
-  const browserDistDir = path.resolve(
-    process.cwd(),
-    "frontend/dist/travelhub/browser"
-  );
-  const legacyDistDir = path.resolve(process.cwd(), "frontend/dist/travelhub");
-  const frontendDistDir = fs.existsSync(
-    path.join(browserDistDir, "index.html")
-  )
-    ? browserDistDir
-    : legacyDistDir;
+  // Serve Angular SPA build when present (non-serverless environments)
+  if (process.env.VERCEL !== "1") {
+    const browserDistDir = path.resolve(
+      process.cwd(),
+      "frontend/dist/travelhub/browser"
+    );
+    const legacyDistDir = path.resolve(process.cwd(), "frontend/dist/travelhub");
 
-  if (fs.existsSync(path.join(frontendDistDir, "index.html"))) {
-    app.use(express.static(frontendDistDir));
+    const resolveFrontendDir = (): string | null => {
+      if (fs.existsSync(path.join(browserDistDir, "index.html"))) {
+        return browserDistDir;
+      }
+      if (fs.existsSync(path.join(legacyDistDir, "index.html"))) {
+        return legacyDistDir;
+      }
+      return null;
+    };
+
+    let staticHandler: express.RequestHandler | null = null;
+    let resolvedDir: string | null = null;
+    let buildingFrontend = false;
+
+    const ensureFrontendBuild = (): void => {
+      if (buildingFrontend) return;
+      buildingFrontend = true;
+      const child = spawn("npm", ["--prefix", "frontend", "run", "build"], {
+        stdio: "ignore",
+        detached: false,
+      });
+      child.on("exit", () => {
+        buildingFrontend = false;
+      });
+      child.on("error", () => {
+        buildingFrontend = false;
+      });
+    };
+
+    app.use((req, res, next) => {
+      if (!resolvedDir) {
+        resolvedDir = resolveFrontendDir();
+        if (resolvedDir) {
+          staticHandler = express.static(resolvedDir);
+        }
+      }
+      if (staticHandler) {
+        staticHandler(req, res, next);
+        return;
+      }
+      next();
+    });
+
     app.get("*", (_req, res) => {
-      res.sendFile(path.join(frontendDistDir, "index.html"));
+      if (!resolvedDir) {
+        resolvedDir = resolveFrontendDir();
+      }
+      if (resolvedDir) {
+        res.sendFile(path.join(resolvedDir, "index.html"));
+        return;
+      }
+      ensureFrontendBuild();
+      res
+        .status(200)
+        .set("Content-Type", "text/html; charset=utf-8")
+        .send(
+          '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>TravelHub</title></head><body style="font-family:system-ui,sans-serif;padding:2rem;color:#1C1917;background:#FAF8F5">Building TravelHub frontend… refreshing automatically.</body></html>'
+        );
     });
   }
 

@@ -2,19 +2,30 @@ import crypto from "node:crypto";
 import { z } from "zod";
 
 const EnvSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  NODE_ENV: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .optional()
+    .default("development")
+    .pipe(z.enum(["development", "test", "production"])),
   PORT: z.coerce.number().int().positive().default(3000),
   MONGO_URI: z.string().trim().optional().default(""),
   REQUIRE_DB: z
-    .enum(["true", "false"])
+    .string()
+    .trim()
+    .toLowerCase()
     .optional()
     .default("false")
-    .transform((v) => v === "true"),
+    .pipe(z.enum(["true", "false", "1", "0", "yes", "no", ""]))
+    .transform((v) => v === "true" || v === "1" || v === "yes"),
+  JWT_SECRET: z.string().trim().optional().default(""),
   JWT_ACCESS_SECRET: z.string().trim().optional().default(""),
   JWT_REFRESH_SECRET: z.string().trim().optional().default(""),
   JWT_ACCESS_EXPIRES_IN: z.string().trim().default("15m"),
   JWT_REFRESH_EXPIRES_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   CORS_ORIGINS: z.string().trim().optional().default(""),
+  CLIENT_URL: z.string().trim().optional().default(""),
 });
 
 export interface AppConfig {
@@ -27,6 +38,13 @@ export interface AppConfig {
   jwtAccessExpiresIn: string;
   jwtRefreshExpiresDays: number;
   corsOrigins: string[];
+}
+
+function deriveScopedSecret(masterSecret: string, purpose: string): string {
+  return crypto
+    .createHmac("sha256", masterSecret)
+    .update(`travelhub:${purpose}`)
+    .digest("hex");
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -43,24 +61,34 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error("MONGO_URI is required when REQUIRE_DB=true");
   }
 
+  const resolvedAccessSecret =
+    data.JWT_ACCESS_SECRET ||
+    (data.JWT_SECRET ? deriveScopedSecret(data.JWT_SECRET, "access") : "");
+  const resolvedRefreshSecret =
+    data.JWT_REFRESH_SECRET ||
+    (data.JWT_SECRET ? deriveScopedSecret(data.JWT_SECRET, "refresh") : "");
+
   if (data.NODE_ENV === "production" && data.REQUIRE_DB) {
-    if (data.JWT_ACCESS_SECRET.length < 32 || data.JWT_REFRESH_SECRET.length < 32) {
+    if (
+      resolvedAccessSecret.length < 32 ||
+      resolvedRefreshSecret.length < 32
+    ) {
       throw new Error(
-        "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be at least 32 characters in production"
+        "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET (or JWT_SECRET) must be configured in production"
       );
     }
   }
 
   const jwtAccessSecret =
-    data.JWT_ACCESS_SECRET || crypto.randomBytes(32).toString("hex");
+    resolvedAccessSecret || crypto.randomBytes(32).toString("hex");
   const jwtRefreshSecret =
-    data.JWT_REFRESH_SECRET || crypto.randomBytes(32).toString("hex");
+    resolvedRefreshSecret || crypto.randomBytes(32).toString("hex");
 
-  const corsOrigins = data.CORS_ORIGINS
-    ? data.CORS_ORIGINS.split(",")
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-    : [];
+  const originList = [
+    ...data.CORS_ORIGINS.split(",").map((origin) => origin.trim()),
+    data.CLIENT_URL,
+  ].filter(Boolean);
+  const corsOrigins = Array.from(new Set(originList));
 
   return {
     nodeEnv: data.NODE_ENV,

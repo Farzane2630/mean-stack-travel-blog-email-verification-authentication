@@ -1,10 +1,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import multer from "multer";
 import { Errors } from "../utils/errors.js";
 
-const UPLOAD_DIR = path.resolve(process.cwd(), "backend/images");
+export const UPLOAD_DIR =
+  process.env.VERCEL === "1"
+    ? path.join(os.tmpdir(), "travelhub-images")
+    : path.resolve(process.cwd(), "backend/images");
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
