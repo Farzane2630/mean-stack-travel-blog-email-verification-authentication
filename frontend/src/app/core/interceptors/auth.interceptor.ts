@@ -4,6 +4,7 @@ import {
 } from "@angular/common/http";
 import { inject } from "@angular/core";
 import { catchError, switchMap, throwError } from "rxjs";
+import { isApiRequest } from "../config/api-config";
 import { AuthService } from "../services/auth.service";
 
 const RETRY_HEADER = "X-Auth-Retry";
@@ -19,7 +20,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = authService.accessToken();
 
   let requestToSend = req;
-  if (req.url.startsWith("/api")) {
+  if (isApiRequest(req.url)) {
     const headers: Record<string, string> = {};
     if (token && !req.headers.has("Authorization")) {
       headers["Authorization"] = `Bearer ${token}`;

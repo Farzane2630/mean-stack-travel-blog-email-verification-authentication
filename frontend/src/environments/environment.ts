@@ -1,4 +1,6 @@
 export const environment = {
   production: false,
-  apiUrl: "/api",
+  API_AUTH_URL: "/api/auth",
+  API_URL: "/api",
+  IMAGE_BASE_URL: "",
 };

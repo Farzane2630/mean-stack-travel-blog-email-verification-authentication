@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
 import { Observable, map } from "rxjs";
-import { environment } from "../../../environments/environment";
+import { API_URL, resolveImageUrl } from "../config/api-config";
 import type {
   ApiSuccess,
   CommentItem,
@@ -17,8 +17,8 @@ import type {
 })
 export class PostsService {
   private readonly http = inject(HttpClient);
-  private readonly postsUrl = `${environment.apiUrl}/posts`;
-  private readonly commentsUrl = `${environment.apiUrl}/comments`;
+  private readonly postsUrl = `${API_URL}/posts`;
+  private readonly commentsUrl = `${API_URL}/comments`;
 
   listPosts(
     query: PostQueryParams = {}
@@ -133,6 +133,6 @@ export class PostsService {
         `${this.postsUrl}/upload-cover`,
         formData
       )
-      .pipe(map((res) => res.data.url));
+      .pipe(map((res) => resolveImageUrl(res.data.url)));
   }
 }

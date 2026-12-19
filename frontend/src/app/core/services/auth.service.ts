@@ -11,7 +11,7 @@ import {
   tap,
   throwError,
 } from "rxjs";
-import { environment } from "../../../environments/environment";
+import { API_AUTH_URL } from "../config/api-config";
 import type {
   ApiErrorBody,
   ApiSuccess,
@@ -44,7 +44,7 @@ export function extractApiError(error: unknown): {
 })
 export class AuthService {
   private readonly http = inject(HttpClient);
-  private readonly authBaseUrl = `${environment.apiUrl}/auth`;
+  private readonly authBaseUrl = API_AUTH_URL;
 
   // Access token is kept strictly in memory (never localStorage/sessionStorage)
   private readonly accessTokenSignal = signal<string | null>(null);
