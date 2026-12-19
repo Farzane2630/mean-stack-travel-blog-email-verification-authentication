@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://mean-stack-travel-blog-email.onrender.com/api/:path*"
+      "destination": "https://travel-blog-yz8w.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/).*)",

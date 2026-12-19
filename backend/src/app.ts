@@ -133,8 +133,15 @@ export function createApp(options: {
     let resolvedDir: string | null = null;
     let buildingFrontend = false;
 
+    const frontendPackageJson = path.resolve(
+      process.cwd(),
+      "frontend/package.json"
+    );
+    const canAutoBuildFrontend =
+      config.nodeEnv === "development" && fs.existsSync(frontendPackageJson);
+
     const ensureFrontendBuild = (): void => {
-      if (buildingFrontend) return;
+      if (buildingFrontend || !canAutoBuildFrontend) return;
       buildingFrontend = true;
       const child = spawn("npm", ["--prefix", "frontend", "run", "build"], {
         stdio: "ignore",
@@ -170,13 +177,24 @@ export function createApp(options: {
         res.sendFile(path.join(resolvedDir, "index.html"));
         return;
       }
-      ensureFrontendBuild();
-      res
-        .status(200)
-        .set("Content-Type", "text/html; charset=utf-8")
-        .send(
-          '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>TravelHub</title></head><body style="font-family:system-ui,sans-serif;padding:2rem;color:#1C1917;background:#FAF8F5">Building TravelHub frontend… refreshing automatically.</body></html>'
-        );
+      if (canAutoBuildFrontend) {
+        ensureFrontendBuild();
+        res
+          .status(200)
+          .set("Content-Type", "text/html; charset=utf-8")
+          .send(
+            '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>TravelHub</title></head><body style="font-family:system-ui,sans-serif;padding:2rem;color:#1C1917;background:#FAF8F5">Building TravelHub frontend… refreshing automatically.</body></html>'
+          );
+        return;
+      }
+      res.status(200).json({
+        success: true,
+        data: {
+          service: "travelhub-api",
+          status: "ok",
+          health: "/api/health",
+        },
+      });
     });
   }
 
