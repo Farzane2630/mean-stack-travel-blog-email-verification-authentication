@@ -2,8 +2,7 @@
 
 A full-stack travel blog application with a complete authentication system: JWT-based login, email verification, password reset, and protected routes — containerized with Docker for a one-command local setup.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-mean--stack--travel--blog.vercel.app-4CAF50?style=for-the-badge&logo=vercel&logoColor=white)](https://mean-stack-travel-blog-email-verifi.vercel.app)
-
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-mean--stack--travel--blog.vercel.app-4CAF50?style=for-the-badge&logo=vercel&logoColor=white)](https://travel-hub-blog.vercel.app/)
 ---
 
 ## What This Project Demonstrates
