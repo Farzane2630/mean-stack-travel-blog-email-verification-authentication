@@ -1,8 +1,16 @@
-import { HttpClient, HttpErrorResponse } from "@angular/common/http";
+import {
+  HttpClient,
+  HttpErrorResponse,
+  HttpEvent,
+  HttpEventType,
+  HttpProgressEvent,
+  HttpResponse,
+} from "@angular/common/http";
 import { Injectable, computed, inject, signal } from "@angular/core";
 import {
   Observable,
   catchError,
+  filter,
   finalize,
   firstValueFrom,
   map,
@@ -11,7 +19,7 @@ import {
   tap,
   throwError,
 } from "rxjs";
-import { API_AUTH_URL } from "../config/api-config";
+import { API_AUTH_URL, resolveImageUrl } from "../config/api-config";
 import type {
   ApiErrorBody,
   ApiSuccess,
@@ -171,6 +179,42 @@ export class AuthService {
       .pipe(
         tap((res) => this.userSignal.set(res.data.user)),
         map((res) => res.data.user)
+      );
+  }
+
+  uploadAvatar(
+    file: File
+  ): Observable<
+    { type: "progress"; percent: number } | { type: "complete"; url: string }
+  > {
+    const formData = new FormData();
+    formData.append("image", file, file.name);
+    return this.http
+      .post<ApiSuccess<{ url: string }>>(
+        `${this.authBaseUrl}/upload-avatar`,
+        formData,
+        {
+          reportProgress: true,
+          observe: "events",
+        }
+      )
+      .pipe(
+        filter(
+          (
+            event: HttpEvent<ApiSuccess<{ url: string }>>
+          ): event is HttpProgressEvent | HttpResponse<ApiSuccess<{ url: string }>> =>
+            event.type === HttpEventType.UploadProgress ||
+            event.type === HttpEventType.Response
+        ),
+        map((event) => {
+          if (event.type === HttpEventType.Response) {
+            const rawUrl = event.body?.data.url ?? "";
+            return { type: "complete" as const, url: resolveImageUrl(rawUrl) };
+          }
+          const total = event.total ?? file.size;
+          const percent = total > 0 ? Math.round((event.loaded / total) * 100) : 0;
+          return { type: "progress" as const, percent: Math.min(99, percent) };
+        })
       );
   }
 

@@ -1,6 +1,13 @@
-import { HttpClient, HttpParams } from "@angular/common/http";
+import {
+  HttpClient,
+  HttpEvent,
+  HttpEventType,
+  HttpParams,
+  HttpProgressEvent,
+  HttpResponse,
+} from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
-import { Observable, map } from "rxjs";
+import { Observable, filter, map } from "rxjs";
 import { API_URL, resolveImageUrl } from "../config/api-config";
 import type {
   ApiSuccess,
@@ -134,5 +141,41 @@ export class PostsService {
         formData
       )
       .pipe(map((res) => resolveImageUrl(res.data.url)));
+  }
+
+  uploadBlogImageWithProgress(
+    file: File
+  ): Observable<
+    { type: "progress"; percent: number } | { type: "complete"; url: string }
+  > {
+    const formData = new FormData();
+    formData.append("image", file, file.name);
+    return this.http
+      .post<ApiSuccess<{ url: string }>>(
+        `${this.postsUrl}/upload-cover`,
+        formData,
+        {
+          reportProgress: true,
+          observe: "events",
+        }
+      )
+      .pipe(
+        filter(
+          (
+            event: HttpEvent<ApiSuccess<{ url: string }>>
+          ): event is HttpProgressEvent | HttpResponse<ApiSuccess<{ url: string }>> =>
+            event.type === HttpEventType.UploadProgress ||
+            event.type === HttpEventType.Response
+        ),
+        map((event) => {
+          if (event.type === HttpEventType.Response) {
+            const rawUrl = event.body?.data.url ?? "";
+            return { type: "complete" as const, url: resolveImageUrl(rawUrl) };
+          }
+          const total = event.total ?? file.size;
+          const percent = total > 0 ? Math.round((event.loaded / total) * 100) : 0;
+          return { type: "progress" as const, percent: Math.min(99, percent) };
+        })
+      );
   }
 }

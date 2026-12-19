@@ -2,10 +2,11 @@ import { DatePipe } from "@angular/common";
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
-  computed,
   inject,
   signal,
+  viewChild,
 } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
@@ -18,12 +19,19 @@ import type {
 import { AuthService, extractApiError } from "../../core/services/auth.service";
 import { MarkdownService } from "../../core/services/markdown.service";
 import { PostsService } from "../../core/services/posts.service";
+import { ImageDropzoneComponent } from "../../shared/components/image-dropzone/image-dropzone.component";
 import { MarkdownViewComponent } from "../../shared/components/markdown-view/markdown-view.component";
 
 @Component({
   selector: "app-studio",
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, MarkdownViewComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    DatePipe,
+    MarkdownViewComponent,
+    ImageDropzoneComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="mx-auto max-w-[1280px] px-6 py-10">
@@ -257,33 +265,34 @@ import { MarkdownViewComponent } from "../../shared/components/markdown-view/mar
                 reading time: {{ estimatedReadTime() }} min read
               </p>
 
-              <!-- Cover Image Upload or Path -->
+              <!-- Cover Image Drag & Drop + Manual URL -->
               <div class="space-y-2">
-                <label
-                  for="story-cover-url"
-                  class="block text-sm font-medium text-[#1C1917]"
-                >
-                  Cover Photograph URL or Upload
-                </label>
-                <div class="flex flex-col gap-2 sm:flex-row">
+                <app-image-dropzone
+                  #coverDropzone
+                  variant="cover"
+                  label="Cover Photograph"
+                  ariaLabel="Upload story cover photograph by dragging and dropping, pasting, or clicking to browse"
+                  [imageUrl]="form.controls.coverImageUrl.value"
+                  [uploading]="uploadingImage()"
+                  [progress]="coverUploadProgress()"
+                  [externalError]="coverUploadError()"
+                  (filesSelected)="onCoverFilesSelected($event)"
+                  (cleared)="onCoverCleared()"
+                />
+                <div>
+                  <label
+                    for="story-cover-url"
+                    class="block text-xs font-medium text-[#57534E]"
+                  >
+                    Or paste a cover image URL
+                  </label>
                   <input
                     id="story-cover-url"
                     type="text"
                     formControlName="coverImageUrl"
                     placeholder="/images/story_kyoto_morning_1797354191699.jpg"
-                    class="w-full rounded-lg border border-[#D6D0C4] px-3.5 py-2 text-sm"
+                    class="mt-1 w-full rounded-lg border border-[#D6D0C4] px-3.5 py-2 text-sm text-[#1C1917]"
                   />
-                  <label
-                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#D6D0C4] bg-[#F2EFE9] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#E7E2D8]"
-                  >
-                    {{ uploadingImage() ? "Uploading..." : "Upload Image" }}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      (change)="onCoverUpload($event)"
-                      class="sr-only"
-                    />
-                  </label>
                 </div>
                 @if (fieldError("coverImageUrl")) {
                   <p class="text-xs text-[#B91C1C]">{{ fieldError("coverImageUrl") }}</p>
@@ -375,13 +384,26 @@ import { MarkdownViewComponent } from "../../shared/components/markdown-view/mar
                 </div>
 
                 @if (!previewMode()) {
-                  <textarea
-                    id="story-markdown"
-                    formControlName="contentMarkdown"
-                    rows="11"
-                    placeholder="## Morning Dispatch&#10;&#10;Write your field notes using headings (##), bullet lists (-), and quotes (>)..."
-                    class="w-full rounded-lg border border-[#D6D0C4] bg-white p-3.5 font-mono text-xs leading-relaxed text-[#1C1917]"
-                  ></textarea>
+                  <div class="space-y-2.5">
+                    <app-image-dropzone
+                      #inlineDropzone
+                      variant="inline"
+                      ariaLabel="Upload one or more blog images to insert Markdown at cursor"
+                      [multiple]="true"
+                      [uploading]="uploadingInline()"
+                      [progress]="inlineUploadProgress()"
+                      [externalError]="inlineUploadError()"
+                      (filesSelected)="onInlineImagesSelected($event)"
+                    />
+                    <textarea
+                      #markdownTextarea
+                      id="story-markdown"
+                      formControlName="contentMarkdown"
+                      rows="11"
+                      placeholder="## Morning Dispatch&#10;&#10;Write your field notes using headings (##), bullet lists (-), quotes (>), or drag images above..."
+                      class="w-full rounded-lg border border-[#D6D0C4] bg-white p-3.5 font-mono text-xs leading-relaxed text-[#1C1917]"
+                    ></textarea>
+                  </div>
                 } @else {
                   <div
                     class="min-h-[260px] rounded-lg border border-[#E5E0D8] bg-[#FAF8F5] p-5"
@@ -572,6 +594,13 @@ export class StudioComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
+  private readonly coverDropzone =
+    viewChild<ImageDropzoneComponent>("coverDropzone");
+  private readonly inlineDropzone =
+    viewChild<ImageDropzoneComponent>("inlineDropzone");
+  private readonly markdownTextarea =
+    viewChild<ElementRef<HTMLTextAreaElement>>("markdownTextarea");
+
   readonly myPosts = signal<TravelPost[]>([]);
   readonly loadingList = signal(false);
   readonly editingPostId = signal<string | null>(null);
@@ -580,6 +609,11 @@ export class StudioComponent implements OnInit {
   readonly tagDraft = signal("");
   readonly previewMode = signal(false);
   readonly uploadingImage = signal(false);
+  readonly coverUploadProgress = signal(0);
+  readonly coverUploadError = signal<string | null>(null);
+  readonly uploadingInline = signal(false);
+  readonly inlineUploadProgress = signal(0);
+  readonly inlineUploadError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly submitFeedback = signal<string | null>(null);
   readonly submitError = signal(false);
@@ -689,23 +723,138 @@ export class StudioComponent implements OnInit {
     this.tags.update((prev) => prev.filter((t) => t !== tag));
   }
 
-  onCoverUpload(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+  onCoverFilesSelected(files: File[]): void {
+    const file = files[0];
     if (!file) return;
 
     this.uploadingImage.set(true);
-    this.postsService.uploadCoverImage(file).subscribe({
-      next: (url) => {
-        this.form.controls.coverImageUrl.setValue(url);
+    this.coverUploadProgress.set(0);
+    this.coverUploadError.set(null);
+
+    this.postsService.uploadBlogImageWithProgress(file).subscribe({
+      next: (event) => {
+        if (event.type === "progress") {
+          this.coverUploadProgress.set(event.percent);
+          return;
+        }
+        this.form.controls.coverImageUrl.setValue(event.url);
+        this.coverUploadProgress.set(100);
         this.uploadingImage.set(false);
+        this.coverDropzone()?.clearLocalPreview();
       },
       error: (err) => {
-        this.submitError.set(true);
-        this.submitFeedback.set(extractApiError(err).message);
         this.uploadingImage.set(false);
+        this.coverUploadProgress.set(0);
+        this.coverUploadError.set(extractApiError(err).message);
+        this.coverDropzone()?.rollbackOnError();
       },
     });
+  }
+
+  onCoverCleared(): void {
+    this.form.controls.coverImageUrl.setValue("");
+    this.coverUploadError.set(null);
+  }
+
+  async onInlineImagesSelected(files: File[]): Promise<void> {
+    if (files.length === 0) return;
+
+    this.uploadingInline.set(true);
+    this.inlineUploadProgress.set(0);
+    this.inlineUploadError.set(null);
+
+    const snippets: string[] = [];
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const finalUrl = await this.uploadSingleInlineWithProgress(
+          file,
+          i,
+          files.length
+        );
+
+        const caption = this.deriveCaptionFromFilename(file.name);
+        snippets.push(`![${caption}](${finalUrl})`);
+      }
+
+      if (snippets.length > 0) {
+        this.insertMarkdownAtCursor(snippets.join("\n\n"));
+      }
+      this.inlineUploadProgress.set(100);
+      this.inlineDropzone()?.clearLocalPreview();
+    } catch (err) {
+      this.inlineUploadError.set(extractApiError(err).message);
+    } finally {
+      this.uploadingInline.set(false);
+      this.inlineUploadProgress.set(0);
+    }
+  }
+
+  private uploadSingleInlineWithProgress(
+    file: File,
+    index: number,
+    total: number
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let resolvedUrl = "";
+      this.postsService.uploadBlogImageWithProgress(file).subscribe({
+        next: (event) => {
+          if (event.type === "progress") {
+            const overall = Math.round(
+              ((index + event.percent / 100) / total) * 100
+            );
+            this.inlineUploadProgress.set(overall);
+          } else {
+            resolvedUrl = event.url;
+          }
+        },
+        error: (err) => reject(err),
+        complete: () => {
+          if (resolvedUrl) {
+            resolve(resolvedUrl);
+          } else {
+            reject(new Error("Upload completed without an image URL."));
+          }
+        },
+      });
+    });
+  }
+
+  private deriveCaptionFromFilename(filename: string): string {
+    const withoutExt = filename.replace(/\.[^/.]+$/, "");
+    const cleaned = withoutExt
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) return "Story photograph";
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  }
+
+  private insertMarkdownAtCursor(snippet: string): void {
+    const control = this.form.controls.contentMarkdown;
+    const current = control.value;
+    const el = this.markdownTextarea()?.nativeElement;
+
+    if (el && typeof el.selectionStart === "number") {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const before = current.slice(0, start);
+      const after = current.slice(end);
+      const prefix = before && !before.endsWith("\n\n") ? "\n\n" : "";
+      const suffix = after && !after.startsWith("\n\n") ? "\n\n" : "";
+      const next = `${before}${prefix}${snippet}${suffix}${after}`;
+      control.setValue(next);
+      control.markAsDirty();
+      queueMicrotask(() => {
+        const nextPos = (before + prefix + snippet).length;
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+      });
+    } else {
+      const separator = current.trim() ? "\n\n" : "";
+      control.setValue(`${current}${separator}${snippet}`);
+      control.markAsDirty();
+    }
   }
 
   loadIntoEditor(post: TravelPost): void {

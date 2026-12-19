@@ -5,6 +5,7 @@ import {
   inject,
   input,
 } from "@angular/core";
+import { resolveImageUrl } from "../../../core/config/api-config";
 import { MarkdownService } from "../../../core/services/markdown.service";
 
 @Component({
@@ -71,6 +72,22 @@ import { MarkdownService } from "../../../core/services/markdown.service";
               }
             </ul>
           }
+          @case ("image") {
+            <figure class="my-6 overflow-hidden rounded-xl border border-[#E5E0D8] bg-[#EAE5DC]">
+              <img
+                [src]="resolveUrl(block.url)"
+                [alt]="block.alt"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                class="w-full max-h-[520px] object-cover"
+              />
+              @if (block.alt) {
+                <figcaption class="border-t border-[#E5E0D8] bg-white px-4 py-2.5 text-xs text-[#57534E]">
+                  {{ block.alt }}
+                </figcaption>
+              }
+            </figure>
+          }
           @default {
             <p>
               @for (seg of block.segments; track $index) {
@@ -94,4 +111,8 @@ export class MarkdownViewComponent {
   readonly blocks = computed(() =>
     this.markdownService.parseBlocks(this.markdown())
   );
+
+  resolveUrl(url: string): string {
+    return resolveImageUrl(url);
+  }
 }

@@ -4,20 +4,22 @@ import {
   OnInit,
   inject,
   signal,
+  viewChild,
 } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { Router } from "@angular/router";
 import { AuthService, extractApiError } from "../../core/services/auth.service";
+import { ImageDropzoneComponent } from "../../shared/components/image-dropzone/image-dropzone.component";
 
 @Component({
   selector: "app-profile",
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, ImageDropzoneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="mx-auto max-w-2xl px-6 py-10">
       <header
-        class="flex items-center justify-between border-b border-[#E5E0D8] pb-6"
+        class="flex items-center justify-between gap-4 border-b border-[#E5E0D8] pb-6"
       >
         <div>
           <p class="text-xs font-medium uppercase tracking-[0.14em] text-[#57534E]">
@@ -35,14 +37,44 @@ import { AuthService, extractApiError } from "../../core/services/auth.service";
         <button
           type="button"
           (click)="signOut()"
-          class="rounded-lg border border-[#D6D0C4] bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:border-[#1C1917]"
+          class="shrink-0 rounded-lg border border-[#D6D0C4] bg-white px-4 py-2 text-sm font-medium text-[#1C1917] transition-colors hover:border-[#1C1917]"
         >
           Sign Out
         </button>
       </header>
 
       <section class="mt-8 rounded-2xl border border-[#E5E0D8] bg-white p-6 sm:p-8">
-        <form [formGroup]="form" (ngSubmit)="save()" class="space-y-5" novalidate>
+        <form [formGroup]="form" (ngSubmit)="save()" class="space-y-6" novalidate>
+          <app-image-dropzone
+            #avatarDropzone
+            variant="avatar"
+            label="Profile Photograph"
+            ariaLabel="Upload profile photograph by dragging and dropping, pasting, or clicking to browse"
+            [imageUrl]="form.controls.avatarUrl.value"
+            [fallbackInitial]="(form.controls.name.value || auth.user()?.name || 'T').charAt(0).toUpperCase()"
+            [uploading]="uploadingAvatar()"
+            [progress]="uploadProgress()"
+            [externalError]="uploadError()"
+            (filesSelected)="onAvatarFilesSelected($event)"
+            (cleared)="onAvatarCleared()"
+          />
+
+          <div>
+            <label
+              for="prof-avatar"
+              class="block text-xs font-medium text-[#57534E]"
+            >
+              Or paste an image URL
+            </label>
+            <input
+              id="prof-avatar"
+              type="text"
+              formControlName="avatarUrl"
+              placeholder="https://... or /images/..."
+              class="mt-1.5 w-full rounded-lg border border-[#D6D0C4] px-3.5 py-2 text-sm text-[#1C1917]"
+            />
+          </div>
+
           <div>
             <label
               for="prof-name"
@@ -54,7 +86,7 @@ import { AuthService, extractApiError } from "../../core/services/auth.service";
               id="prof-name"
               type="text"
               formControlName="name"
-              class="mt-1.5 w-full rounded-lg border border-[#D6D0C4] px-3.5 py-2.5 text-sm"
+              class="mt-1.5 w-full rounded-lg border border-[#D6D0C4] px-3.5 py-2.5 text-sm text-[#1C1917]"
             />
           </div>
 
@@ -69,23 +101,8 @@ import { AuthService, extractApiError } from "../../core/services/auth.service";
               id="prof-bio"
               formControlName="bio"
               rows="3"
-              class="mt-1.5 w-full rounded-lg border border-[#D6D0C4] p-3.5 text-sm"
+              class="mt-1.5 w-full rounded-lg border border-[#D6D0C4] p-3.5 text-sm text-[#1C1917]"
             ></textarea>
-          </div>
-
-          <div>
-            <label
-              for="prof-avatar"
-              class="block text-sm font-medium text-[#1C1917]"
-            >
-              Avatar URL
-            </label>
-            <input
-              id="prof-avatar"
-              type="text"
-              formControlName="avatarUrl"
-              class="mt-1.5 w-full rounded-lg border border-[#D6D0C4] px-3.5 py-2.5 text-sm"
-            />
           </div>
 
           @if (statusMessage()) {
@@ -100,8 +117,8 @@ import { AuthService, extractApiError } from "../../core/services/auth.service";
 
           <button
             type="submit"
-            [disabled]="saving()"
-            class="rounded-lg bg-[#1E3A8A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#172554] disabled:opacity-50"
+            [disabled]="saving() || uploadingAvatar()"
+            class="rounded-lg bg-[#1E3A8A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#172554] disabled:opacity-50"
           >
             {{ saving() ? "Saving..." : "Update Profile" }}
           </button>
@@ -115,7 +132,13 @@ export class ProfileComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
 
+  private readonly avatarDropzone =
+    viewChild<ImageDropzoneComponent>("avatarDropzone");
+
   readonly saving = signal(false);
+  readonly uploadingAvatar = signal(false);
+  readonly uploadProgress = signal(0);
+  readonly uploadError = signal<string | null>(null);
   readonly statusMessage = signal<string | null>(null);
   readonly isError = signal(false);
 
@@ -134,6 +157,44 @@ export class ProfileComponent implements OnInit {
         avatarUrl: u.avatarUrl,
       });
     }
+  }
+
+  onAvatarFilesSelected(files: File[]): void {
+    const file = files[0];
+    if (!file) return;
+
+    this.uploadingAvatar.set(true);
+    this.uploadProgress.set(0);
+    this.uploadError.set(null);
+    this.statusMessage.set(null);
+
+    this.auth.uploadAvatar(file).subscribe({
+      next: (event) => {
+        if (event.type === "progress") {
+          this.uploadProgress.set(event.percent);
+          return;
+        }
+        this.form.controls.avatarUrl.setValue(event.url);
+        this.uploadProgress.set(100);
+        this.uploadingAvatar.set(false);
+        this.avatarDropzone()?.clearLocalPreview();
+        this.isError.set(false);
+        this.statusMessage.set("Photo uploaded. Click Update Profile to save.");
+      },
+      error: (err) => {
+        this.uploadingAvatar.set(false);
+        this.uploadProgress.set(0);
+        this.uploadError.set(extractApiError(err).message);
+        this.avatarDropzone()?.rollbackOnError();
+      },
+    });
+  }
+
+  onAvatarCleared(): void {
+    this.form.controls.avatarUrl.setValue("");
+    this.uploadError.set(null);
+    this.statusMessage.set("Photo cleared. Click Update Profile to save.");
+    this.isError.set(false);
   }
 
   save(): void {

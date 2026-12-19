@@ -96,7 +96,7 @@ export function createApp(options: {
   app.get("/api/health", healthController);
   app.use(
     "/api/auth",
-    createAuthRoutes(authController, authMiddleware, authLimiter)
+    createAuthRoutes(authController, authMiddleware, authLimiter, writeLimiter)
   );
   app.use(
     "/api/posts",

@@ -10,7 +10,24 @@ export type MarkdownBlock =
   | { type: "h3"; segments: InlineSegment[] }
   | { type: "paragraph"; segments: InlineSegment[] }
   | { type: "list"; items: InlineSegment[][] }
-  | { type: "blockquote"; segments: InlineSegment[] };
+  | { type: "blockquote"; segments: InlineSegment[] }
+  | { type: "image"; alt: string; url: string };
+
+const IMAGE_LINE_PATTERN = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+
+export function isSafeImageUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/")) {
+    return !trimmed.startsWith("//");
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 @Injectable({
   providedIn: "root",
@@ -101,8 +118,19 @@ export class MarkdownService {
         flushParagraph();
         listBuffer.push(this.parseInline(line.slice(2)));
       } else {
-        flushList();
-        paragraphBuffer.push(line);
+        const imageMatch = IMAGE_LINE_PATTERN.exec(line);
+        if (imageMatch && isSafeImageUrl(imageMatch[2])) {
+          flushParagraph();
+          flushList();
+          blocks.push({
+            type: "image",
+            alt: imageMatch[1].trim() || "Story photograph",
+            url: imageMatch[2].trim(),
+          });
+        } else {
+          flushList();
+          paragraphBuffer.push(line);
+        }
       }
     }
 

@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { createApp } from "../src/app.js";
 import type { AppConfig } from "../src/config/env.js";
+import {
+  UPLOAD_DIR,
+  hasValidImageSignature,
+} from "../src/middleware/upload.js";
 import { MemoryRepository } from "../src/repositories/memory.repository.js";
 
 const testConfig: AppConfig = {
@@ -458,5 +464,157 @@ describe("TravelHub API integration", () => {
       headers: { Authorization: `Bearer ${token1}` },
     });
     assert.equal(deleted.status, 200);
+  });
+
+  it("validates image magic bytes and enforces RBAC on avatar & cover uploads", async () => {
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const validJpeg = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
+      0x49, 0x46, 0x00, 0x01,
+    ]);
+    const validWebp = Buffer.from("RIFF\x24\x00\x00\x00WEBPVP8 ", "binary");
+    const validAvif = Buffer.from("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00", "binary");
+    const fakePng = Buffer.from("not really an image file contents");
+
+    assert.equal(hasValidImageSignature(validPng, "image/png"), true);
+    assert.equal(hasValidImageSignature(validJpeg, "image/jpeg"), true);
+    assert.equal(hasValidImageSignature(validWebp, "image/webp"), true);
+    assert.equal(hasValidImageSignature(validAvif, "image/avif"), true);
+    assert.equal(hasValidImageSignature(fakePng, "image/png"), false);
+
+    const readerReg = await jsonFetch<{ accessToken: string }>(
+      baseUrl,
+      "/api/auth/register",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Upload Reader",
+          email: "upload.reader@example.com",
+          password: "StrongPassword123!",
+          role: "reader",
+        }),
+      }
+    );
+    assert.equal(readerReg.status, 201);
+    const readerToken = readerReg.body.data?.accessToken ?? "";
+
+    const authorReg = await jsonFetch<{ accessToken: string }>(
+      baseUrl,
+      "/api/auth/register",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Upload Author",
+          email: "upload.author@example.com",
+          password: "StrongPassword123!",
+          role: "author",
+        }),
+      }
+    );
+    assert.equal(authorReg.status, 201);
+    const authorToken = authorReg.body.data?.accessToken ?? "";
+
+    const createdFiles: string[] = [];
+    const trackUploadedFile = (url: string | undefined): void => {
+      if (url && url.startsWith("/images/")) {
+        createdFiles.push(path.join(UPLOAD_DIR, path.basename(url)));
+      }
+    };
+
+    try {
+      // 1. Valid PNG avatar upload succeeds with MIME-derived extension
+      const avatarForm = new FormData();
+      avatarForm.append(
+        "image",
+        new Blob([validPng], { type: "image/png" }),
+        "avatar.evil.html"
+      );
+      const avatarRes = await jsonFetch<{ url: string }>(
+        baseUrl,
+        "/api/auth/upload-avatar",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${readerToken}` },
+          body: avatarForm,
+        }
+      );
+      assert.equal(avatarRes.status, 201);
+      assert.match(avatarRes.body.data?.url ?? "", /^\/images\/.+\.png$/);
+      trackUploadedFile(avatarRes.body.data?.url);
+
+      // 2. Spoofed file claiming to be image/png is rejected and deleted
+      const filesBeforeSpoof = fs.existsSync(UPLOAD_DIR)
+        ? new Set(fs.readdirSync(UPLOAD_DIR))
+        : new Set<string>();
+      const spoofForm = new FormData();
+      spoofForm.append(
+        "image",
+        new Blob([fakePng], { type: "image/png" }),
+        "spoof.png"
+      );
+      const spoofRes = await jsonFetch(baseUrl, "/api/auth/upload-avatar", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${readerToken}` },
+        body: spoofForm,
+      });
+      assert.equal(spoofRes.status, 400);
+      assert.equal(spoofRes.body.error?.code, "VALIDATION_ERROR");
+      const filesAfterSpoof = fs.existsSync(UPLOAD_DIR)
+        ? fs.readdirSync(UPLOAD_DIR)
+        : [];
+      assert.deepEqual(
+        filesAfterSpoof.filter((f) => !filesBeforeSpoof.has(f)),
+        []
+      );
+
+      // 3. Reader cannot upload story cover images (403)
+      const readerCoverForm = new FormData();
+      readerCoverForm.append(
+        "image",
+        new Blob([validPng], { type: "image/png" }),
+        "cover.png"
+      );
+      const forbiddenCover = await jsonFetch(
+        baseUrl,
+        "/api/posts/upload-cover",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${readerToken}` },
+          body: readerCoverForm,
+        }
+      );
+      assert.equal(forbiddenCover.status, 403);
+
+      // 4. Author can upload valid story cover image (201)
+      const authorCoverForm = new FormData();
+      authorCoverForm.append(
+        "image",
+        new Blob([validPng], { type: "image/png" }),
+        "cover.png"
+      );
+      const coverRes = await jsonFetch<{ url: string }>(
+        baseUrl,
+        "/api/posts/upload-cover",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${authorToken}` },
+          body: authorCoverForm,
+        }
+      );
+      assert.equal(coverRes.status, 201);
+      assert.match(coverRes.body.data?.url ?? "", /^\/images\/.+\.png$/);
+      trackUploadedFile(coverRes.body.data?.url);
+    } finally {
+      for (const filePath of createdFiles) {
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      }
+    }
   });
 });

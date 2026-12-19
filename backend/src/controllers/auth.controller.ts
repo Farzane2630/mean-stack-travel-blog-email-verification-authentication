@@ -162,5 +162,28 @@ export function createAuthController(
         next(error);
       }
     },
+
+    async uploadAvatar(
+      req: AuthenticatedRequest,
+      res: Response,
+      next: NextFunction
+    ) {
+      try {
+        if (!req.actor) {
+          throw Errors.unauthorized();
+        }
+        if (!req.file) {
+          throw Errors.validation("Image file is required");
+        }
+        res.status(201).json({
+          success: true,
+          data: {
+            url: `/images/${req.file.filename}`,
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }

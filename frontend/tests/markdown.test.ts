@@ -48,4 +48,26 @@ Walk **slowly** past *cedar* shrines with \`compass\`.
     );
     assert.equal(service.estimateReadTime("one two three"), 1);
   });
+
+  it("parses safe Markdown image blocks and rejects unsafe URL schemes", () => {
+    const valid = service.parseBlocks(
+      "![Morning view in Kyoto](/images/story_kyoto_morning_1797354191699.jpg)\n\n![Remote](https://example.com/photo.jpg)"
+    );
+    assert.equal(valid.length, 2);
+    assert.deepEqual(valid[0], {
+      type: "image",
+      alt: "Morning view in Kyoto",
+      url: "/images/story_kyoto_morning_1797354191699.jpg",
+    });
+    assert.deepEqual(valid[1], {
+      type: "image",
+      alt: "Remote",
+      url: "https://example.com/photo.jpg",
+    });
+
+    const unsafe = service.parseBlocks(
+      "![bad](javascript:alert(1))\n\n![proto](//evil.example.com/x.png)\n\n![data](data:image/svg+xml,<svg/>)"
+    );
+    assert.ok(unsafe.every((block) => block.type === "paragraph"));
+  });
 });

@@ -2,7 +2,10 @@ import { Router } from "express";
 import type { RequestHandler } from "express";
 import type { createPostController } from "../controllers/post.controller.js";
 import type { createAuthMiddleware } from "../middleware/auth.js";
-import { imageUpload } from "../middleware/upload.js";
+import {
+  imageUpload,
+  verifyUploadedImageSignature,
+} from "../middleware/upload.js";
 
 export function createPostRoutes(
   controller: ReturnType<typeof createPostController>,
@@ -20,6 +23,7 @@ export function createPostRoutes(
     authMiddleware.requireRole("author", "admin"),
     writeLimiter,
     imageUpload.single("image"),
+    verifyUploadedImageSignature,
     controller.uploadCoverImage
   );
 
